@@ -216,21 +216,46 @@ html,body{overflow-x:clip;}
 
 <script>
 // ── Data ──────────────────────────────────────────────────────
-const EX0 = {
-  Push:["Bench Press","Incline DB Press","Overhead Press","Dips","Cable Fly","Lateral Raise","Tricep Pushdown","Skull Crushers"],
-  Pull:["Deadlift","Barbell Row","Lat Pulldown","Pull-ups","Seated Cable Row","Face Pull","Barbell Curl","Hammer Curl"],
-  Legs:["Squat","Romanian Deadlift","Leg Press","Hack Squat","Leg Curl","Leg Extension","Hip Thrust","Calf Raise"]
+// Planos de treino: cada telemóvel guarda o seu (gt_plan). As listas são pontos de partida editáveis (não vêm de estudos).
+const PLANS = {
+  ppl:{n:"Push / Pull / Legs",days:["Push","Pull","Legs"],ex:{
+    Push:["Bench Press","Incline DB Press","Overhead Press","Dips","Cable Fly","Lateral Raise","Tricep Pushdown","Skull Crushers"],
+    Pull:["Deadlift","Barbell Row","Lat Pulldown","Pull-ups","Seated Cable Row","Face Pull","Barbell Curl","Hammer Curl"],
+    Legs:["Squat","Romanian Deadlift","Leg Press","Hack Squat","Leg Curl","Leg Extension","Hip Thrust","Calf Raise"]}},
+  ul:{n:"Upper / Lower (4 dias)",days:["Upper A","Lower A","Upper B","Lower B"],ex:{
+    "Upper A":["Bench Press","Barbell Row","Overhead Press","Lat Pulldown","Tricep Pushdown","Barbell Curl","Lateral Raise"],
+    "Lower A":["Squat","Romanian Deadlift","Leg Press","Leg Curl","Calf Raise"],
+    "Upper B":["Incline DB Press","Pull-ups","Seated Cable Row","Cable Fly","Face Pull","Skull Crushers","Hammer Curl"],
+    "Lower B":["Hack Squat","Hip Thrust","Leg Extension","Leg Curl","Calf Raise"]}}
 };
-let EX=JSON.parse(JSON.stringify(EX0));
+const DAYS_ALL = [...new Set(Object.values(PLANS).flatMap(p=>p.days))];
+let PLAN = (()=>{try{const x=localStorage.getItem("gt_plan");return PLANS[x]?x:"ppl";}catch{return"ppl";}})();
+let EX0 = JSON.parse(JSON.stringify(PLANS[PLAN].ex));
+let EX = JSON.parse(JSON.stringify(EX0));
+function planDays(){return PLANS[PLAN].days;}
+function applyPlan(id){
+  if(!PLANS[id]||id===PLAN)return;
+  PLAN=id;
+  try{localStorage.setItem("gt_plan",id);}catch{}
+  EX0=JSON.parse(JSON.stringify(PLANS[id].ex));
+  let x=null;try{x=JSON.parse(localStorage.getItem(exKey())||"null");}catch{}
+  EX=validEX(x)?x:JSON.parse(JSON.stringify(EX0));
+  S.wkDay=null;S.exEdit=null;
+}
+function exKey(){return PLAN==="ppl"?"gt_ex":"gt_ex_"+PLAN;}
 // Compound vs isolation (for rest time hints)
 const COMPOUND = new Set(["Bench Press","Incline DB Press","Overhead Press","Dips","Deadlift","Barbell Row","Lat Pulldown","Pull-ups","Seated Cable Row","Squat","Romanian Deadlift","Leg Press","Hack Squat","Hip Thrust"]);
 const REST_TIMES = {
   Push:"Compostos: 2-3 min  ·  Isolamento: 60-90 seg",
   Pull:"Compostos: 2-3 min  ·  Isolamento: 60-90 seg",
-  Legs:"Compostos: 3-5 min  ·  Isolamento: 90-120 seg"
+  Legs:"Compostos: 3-5 min  ·  Isolamento: 90-120 seg",
+  "Upper A":"Compostos: 2-3 min  ·  Isolamento: 60-90 seg",
+  "Upper B":"Compostos: 2-3 min  ·  Isolamento: 60-90 seg",
+  "Lower A":"Compostos: 3-5 min  ·  Isolamento: 90-120 seg",
+  "Lower B":"Compostos: 3-5 min  ·  Isolamento: 90-120 seg"
 };
-const DC = {Push:"#FF5500",Pull:"#00c853",Legs:"#7c7cff"};
-const DB = {Push:"rgba(255,85,0,.12)",Pull:"rgba(0,200,83,.12)",Legs:"rgba(124,124,255,.12)"};
+const DC = {Push:"#FF5500",Pull:"#00c853",Legs:"#7c7cff","Upper A":"#FF5500","Upper B":"#ff8a4d","Lower A":"#7c7cff","Lower B":"#a5a5ff"};
+const DB = {Push:"rgba(255,85,0,.12)",Pull:"rgba(0,200,83,.12)",Legs:"rgba(124,124,255,.12)","Upper A":"rgba(255,85,0,.12)","Upper B":"rgba(255,138,77,.12)","Lower A":"rgba(124,124,255,.12)","Lower B":"rgba(165,165,255,.12)"};
 const RIR = [0,1,2,3,4];
 const GEM_BASE="https://generativelanguage.googleapis.com/v1beta/";
 const GEM_DEFAULT_MODEL="gemini-3.5-flash"; // confirma o nome em Coach > chave > Testar ligação
@@ -256,7 +281,7 @@ let timerInterval = null;
 // ── Storage ───────────────────────────────────────────────────
 function loadStorage(){
   try{S.history=JSON.parse(localStorage.getItem("gt_h")||"[]");}catch{}
-  try{const x=JSON.parse(localStorage.getItem("gt_ex")||"null");if(validEX(x))EX=x;}catch{}
+  try{const x=JSON.parse(localStorage.getItem(exKey())||"null");if(validEX(x))EX=x;}catch{}
   try{const c=JSON.parse(localStorage.getItem("gt_cx")||"null");if(c&&typeof c==="object")CX=c;}catch{}
   try{
     const w=JSON.parse(localStorage.getItem("gt_wk")||"null");
@@ -297,7 +322,7 @@ function importData(inp){
     try{
       const d=JSON.parse(reader.result);
       const arr=Array.isArray(d)?d:d.history;
-      const valid=(arr||[]).filter(w=>w&&EX[w.day]&&typeof w.date==="number"&&Array.isArray(w.exercises));
+      const valid=(arr||[]).filter(w=>w&&DAYS_ALL.includes(w.day)&&typeof w.date==="number"&&Array.isArray(w.exercises));
       if(!valid.length){alert("Ficheiro inválido: não encontrei treinos.");return;}
       valid.forEach((w,i)=>{if(!w.id)w.id=Date.now()+i;});
       const ids=new Set(S.history.map(w=>w.id));
@@ -306,7 +331,7 @@ function importData(inp){
       S.history=[...S.history,...novos].sort((a,b)=>a.date-b.date);
       saveHistory();
       if(d&&Array.isArray(d.weights)){const have=new Set(WEIGHTS.map(w=>w.d));d.weights.filter(w=>w&&typeof w.d==="number"&&typeof w.kg==="number"&&!have.has(w.d)).forEach(w=>WEIGHTS.push({d:w.d,kg:w.kg}));WEIGHTS.sort((a,b)=>a.d-b.d);saveWeights();}
-      if(d&&d.profile&&typeof d.profile==="object"){for(const k in d.profile){const f=d.profile[k];if(!PROF[k]&&f&&typeof f.t==="number"&&typeof f.v==="string")PROF[k]={v:f.v,t:f.t};}saveProf();}
+      if(d&&d.profile&&typeof d.profile==="object"){for(const k in d.profile){const f=d.profile[k];if(k!=="plano"&&!PROF[k]&&f&&typeof f.t==="number"&&typeof f.v==="string")PROF[k]={v:f.v,t:f.t};}saveProf();}
       const c=d&&d.config;
       if(c&&typeof c==="object"){
         if(c.cx&&typeof c.cx==="object"){for(const k in c.cx)if(!CX[k])CX[k]=c.cx[k];saveCX();}
@@ -391,9 +416,10 @@ const fmtT=s=>`${Math.floor(s/60).toString().padStart(2,"0")}:${(s%60).toString(
 const volOf=sets=>sets.reduce((a,s)=>a+(parseFloat(s.w)||0)*(parseInt(s.r)||0),0);
 const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
 function getNextDay(){
-  if(!S.history.length)return"Push";
-  const c=["Push","Pull","Legs"];
-  return c[(c.indexOf(S.history[S.history.length-1].day)+1)%3];
+  const D=planDays();
+  if(!S.history.length)return D[0];
+  // se o último treino for de outro plano, indexOf dá -1 e recomeça no primeiro dia
+  return D[(D.indexOf(S.history[S.history.length-1].day)+1)%D.length];
 }
 function lastPerf(name){
   for(let i=S.history.length-1;i>=0;i--){
@@ -516,7 +542,7 @@ function stopTimer(){clearInterval(timerInterval);S.timerSec=0;}
 // Rest durations (seconds): middle of the recommended ranges
 function restFor(name,day){
   const c=isComp(name);
-  if(day==="Legs")return c?240:105;
+  if(/^(Legs|Lower)/.test(day))return c?240:105;
   return c?150:75;
 }
 let AC=null;
@@ -618,8 +644,8 @@ const MUSCLE={"Bench Press":"Peito","Incline DB Press":"Peito","Dips":"Peito","C
 // Approximate weekly direct-set references [min effective, max recoverable] (RP-style, adjust to taste)
 const VOL={"Peito":[8,22],"Costas":[8,25],"Ombros":[8,26],"Bíceps":[8,26],"Tríceps":[6,18],"Quadríceps":[8,20],"Posteriores":[6,20],"Glúteos":[4,16],"Gémeos":[8,20]};
 let CX={}; // custom exercises {name:{m:muscle,c:isCompound}}
-function validEX(x){return!!x&&["Push","Pull","Legs"].every(d=>Array.isArray(x[d])&&x[d].length>0&&x[d].every(n=>typeof n==="string"));}
-function saveEX(){try{localStorage.setItem("gt_ex",JSON.stringify(EX));}catch{}}
+function validEX(x){return!!x&&planDays().every(d=>Array.isArray(x[d])&&x[d].length>0&&x[d].every(n=>typeof n==="string"));}
+function saveEX(){try{localStorage.setItem(exKey(),JSON.stringify(EX));}catch{}}
 function saveCX(){try{localStorage.setItem("gt_cx",JSON.stringify(CX));}catch{}}
 function isComp(n){return COMPOUND.has(n)||!!(CX[n]&&CX[n].c);}
 function muscleOf(n){return MUSCLE[n]||(CX[n]&&CX[n].m)||null;}
@@ -993,7 +1019,7 @@ function renderHome(){
   const backupHint=(S.history.length>=3&&Date.now()-lastExp>14*864e5)
     ?`<div class="section"><div class="tip-box" style="margin-bottom:0;cursor:pointer" onclick="nav('history')">💾 Faz um backup do teu histórico (Histórico → Exportar). Toca aqui.</div></div>`:"";
   const resume=S.wk?`<div class="section"><button class="btn btn-ok" onclick="nav('workout')">▶ RETOMAR TREINO ${S.wk.day.toUpperCase()}</button></div>`:"";
-  const otherDays=["Push","Pull","Legs"].filter(d=>d!==nd).map(d=>`<button class="btn btn-out" style="max-width:110px;font-size:13px;padding:9px 12px" onclick="previewDay('${d}');nav('workout')">${d}</button>`).join("");
+  const otherDays=planDays().filter(d=>d!==nd).map(d=>`<button class="btn btn-out" style="max-width:110px;font-size:13px;padding:9px 12px" onclick="previewDay('${d}');nav('workout')">${d}</button>`).join("");
   const recentHtml=S.history.length?`<div class="section"><div class="lbl">Últimos Treinos</div>`+[...S.history].slice(-4).reverse().map(w=>{
     const vol=Math.round(w.exercises.reduce((a,e)=>a+volOf(e.sets),0));
     return`<div class="row-recent"><div><span class="pill" style="background:${DB[w.day]};color:${DC[w.day]}">${w.day}</span><span style="font-size:12px;color:#666;margin-left:8px">${fmt(w.date)}</span></div><div style="text-align:right"><div style="font-family:'Barlow Condensed';font-size:16px;font-weight:700;color:#FF5500">${vol}kg</div><div style="font-size:11px;color:#444">${fmtT(w.dur)}</div></div></div>`;
@@ -1026,7 +1052,7 @@ function renderHome(){
 // ── Render: Workout Preview ───────────────────────────────────
 function renderWorkoutPreview(){
   const day=S.wkDay;
-  const otherDays=["Push","Pull","Legs"].filter(d=>d!==day);
+  const otherDays=planDays().filter(d=>d!==day);
   const exRows=EX[day].map(name=>{
     const lp=lastPerf(name);
     const isCompound=isComp(name);
@@ -1183,7 +1209,7 @@ function renderEdit(){
     <div class="lbl" style="color:#FF5500">EDITAR TREINO</div>
     <div style="display:flex;gap:8px;margin-bottom:12px">
       <input type="date" value="${new Date(e.date).toLocaleDateString("sv-SE")}" onchange="editDate(this.value)" style="flex:1"/>
-      <select onchange="editDay(this.value)" style="flex:1">${["Push","Pull","Legs"].map(d=>`<option value="${d}"${e.day===d?" selected":""}>${d}</option>`).join("")}</select>
+      <select onchange="editDay(this.value)" style="flex:1">${[...new Set([...planDays(),e.day])].map(d=>`<option value="${d}"${e.day===d?" selected":""}>${d}</option>`).join("")}</select>
     </div>
     <div style="font-size:11px;color:#555;margin-bottom:8px">kg · reps · RIR por série</div>
     ${exHtml}
@@ -1245,7 +1271,7 @@ E2:{t:"Treinar perto da falha ajuda a hipertrofia, mas não parece obrigatório 
 E3:{t:"A frequência por músculo importa menos do que o volume total",lvl:"Moderada",
  s:"Em 2016, uma meta-análise concluiu que, com o volume igualado, treinar cada músculo 2 vezes por semana foi melhor do que 1; se 3 vezes seria melhor do que 2 ficou em aberto. Uma meta-análise de 2019, com mais estudos, não encontrou diferença significativa entre frequências quando o volume é igual. Leitura prática (interpretação minha): o que parece contar é o volume total semanal; distribuí-lo por 2 ou mais sessões é uma escolha razoável.",
  lim:"Igualar volume e esforço entre grupos é difícil nos estudos; a conclusão é sobre médias de grupo.",
- use:"Ciclo Push/Pull/Legs: repetir o ciclo duas vezes por semana dá 2 sessões por músculo; uma vez, dá 1.",
+ use:"Plano de treino: no Push/Pull/Legs, repetir o ciclo duas vezes por semana (6 dias) dá 2 sessões por músculo; no Upper/Lower de 4 dias, fazer o ciclo uma vez por semana já dá 2 sessões por músculo.",
  refs:[
   {c:"Schoenfeld BJ, Ogborn D, Krieger JW. Effects of resistance training frequency on measures of muscle hypertrophy: a systematic review and meta-analysis. Sports Med 2016;46(11):1689-1697.",u:"https://pubmed.ncbi.nlm.nih.gov/27102172/"},
   {c:"Schoenfeld BJ, Grgic J, Krieger J. How many times per week should a muscle be trained to maximize muscle hypertrophy? A systematic review and meta-analysis. J Sports Sci 2019;37(11):1286-1295.",u:"https://pubmed.ncbi.nlm.nih.gov/?term=How+many+times+per+week+should+a+muscle+be+trained+to+maximize+muscle+hypertrophy"}]},
@@ -1313,6 +1339,7 @@ function agoTxt(t){
 
 // age = dias até a resposta ser considerada desatualizada
 const PQ=[
+ {k:"plano",s:"Divisão de treino",l:"Que divisão de treino queres seguir?",t:"sel",o:[PLANS.ppl.n,PLANS.ul.n],age:36500,h:"Podes mudar mais tarde. O histórico antigo mantém-se; os dias novos seguem o plano escolhido."},
  {k:"objetivo",s:"Objetivo principal",l:"Qual é o teu objetivo principal?",t:"sel",o:["Ganhar massa muscular","Recomposição corporal","Perder gordura mantendo músculo","Ganhar força"],req:1,age:84},
  {k:"fase",s:"Fase da alimentação",l:"Em que fase está a tua alimentação?",t:"sel",o:["A ganhar peso (superávit)","Manutenção","A perder peso (défice)","Não sei"],req:1,age:56,h:"Superávit é comer mais do que gastas; défice é comer menos."},
  {k:"experiencia",s:"Experiência de treino",l:"Há quanto tempo treinas força de forma consistente?",t:"sel",o:["Menos de 1 ano","1 a 3 anos","3 a 5 anos","Mais de 5 anos"],req:1,age:365},
@@ -1362,7 +1389,13 @@ function cardAdvance(){
 }
 function cardSet(v){const q=curQ();PROF[q.k]={v,t:Date.now()};saveProf();}
 function cardOpt(i){
-  const q=curQ();cardSet(q.o[i]);
+  const q=curQ();
+  if(q.k==="plano"){
+    const id=Object.keys(PLANS).find(k=>PLANS[k].n===q.o[i]);
+    if(id&&id!==PLAN&&S.wk){alert("Termina ou descarta o treino em curso antes de mudar de divisão.");return;}
+    if(id)applyPlan(id);
+  }
+  cardSet(q.o[i]);
   const el=document.getElementById("opt-"+i);if(el)el.classList.add("on");
   setTimeout(cardAdvance,100);
 }
@@ -1373,7 +1406,7 @@ function cardText(){
   cardSet(v);cardAdvance();
 }
 function cardQuick(){cardSet(curQ().quick.toLowerCase());cardAdvance();}
-function cardKeep(){const f=PROF[curQ().k];if(f){f.t=Date.now();saveProf();}cardAdvance();}
+function cardKeep(){if(curQ().k==="plano")cardSet(PLANS[PLAN].n);else{const f=PROF[curQ().k];if(f){f.t=Date.now();saveProf();}}cardAdvance();}
 function cardSkip(){cardAdvance();}
 function cardPrev(){if(S.cards.i>0){S.cards.i--;render();window.scrollTo(0,0);focusCard();}}
 function renderProfile(){
@@ -1387,7 +1420,7 @@ function renderProfile(){
       <button class="btn btn-acc" onclick="profBack()">FECHAR</button>
       <button class="btn btn-out" style="margin-top:8px" onclick="openProfile(true)">REVER TODAS AS RESPOSTAS</button></div></div>${note}`;
   }
-  const q=curQ(),f=PROF[q.k],has=f&&f.v!=="",rem=total-C.i-1;
+  const q=curQ(),f=q.k==="plano"?{v:PLANS[PLAN].n,t:(PROF.plano&&PROF.plano.t)||Date.now()}:PROF[q.k],has=f&&f.v!=="",rem=total-C.i-1;
   const backs=(rem>=2?'<div class="qback b2"></div>':'')+(rem>=1?'<div class="qback b1"></div>':'');
   let body="";
   if(has)body+=`<div class="qcur">Resposta atual: <b>${esc(f.v)}</b> · há ${agoTxt(f.t)}</div><button class="btn btn-ok" style="margin-bottom:12px" onclick="cardKeep()">✓ CONTINUA IGUAL</button><div class="lbl" style="margin-bottom:8px">${q.t==="sel"?"Ou escolhe outra":"Ou escreve outra"}</div>`;
@@ -1504,8 +1537,8 @@ function buildAnalysis(){
   L.push("FREQUÊNCIA E ADESÃO");
   L.push(`- Sessões nas últimas 4 semanas: ${s28.length} (${fmt1(s28.length/dataWeeks)} por semana${dataWeeks<4?`; só há ${fmt1(dataWeeks)} semanas de histórico`:""}). Dias por semana declarados: ${PROF.dias?PROF.dias.v:"não respondido"}.`);
   L.push(`- Última sessão há ${Math.floor((now-last.date)/D)} dia(s). Total de sessões registadas: ${H.length}.`);
-  const bd={Push:0,Pull:0,Legs:0};s28.forEach(w=>{if(bd[w.day]!=null)bd[w.day]++;});
-  L.push(`- Distribuição nas últimas 4 semanas: Push ${bd.Push}, Pull ${bd.Pull}, Legs ${bd.Legs}.`);
+  const bd={};planDays().forEach(d=>bd[d]=0);s28.forEach(w=>{if(bd[w.day]!=null)bd[w.day]++;});
+  L.push(`- Plano atual: ${PLANS[PLAN].n}. Distribuição nas últimas 4 semanas: ${Object.entries(bd).map(([k,v])=>k+" "+v).join(", ")}.`);
   L.push("","VOLUME POR MÚSCULO (séries por semana nas últimas 4 semanas; referência da app entre parênteses, heurística [E1][E10])");
   MUSCLES.forEach(m=>{
     let sets=0,sess=0,w7=0;
@@ -1573,7 +1606,7 @@ function buildCoachSystem(){
   const W=[...WEIGHTS].sort((a,b)=>a.d-b.d),tr=weightTrend();
   const wt=W.length?`Últimos registos: ${W.slice(-6).map(w=>`${new Date(w.d).toLocaleDateString("pt-PT")} ${w.kg}kg`).join("; ")}.${tr?` Média 7 dias ${tr.cur.toFixed(1)}kg, variação semanal ${tr.pct.toFixed(2)}%.`:" Sem dados suficientes para tendência semanal."}`:"Sem registos de peso.";
   const recent=S.history.slice(-6).map(w=>`${w.day} (${new Date(w.date).toLocaleDateString("pt-PT")}): `+w.exercises.map(e=>`${e.name}[${e.sets.map(x=>`${x.w}kg×${x.r}@${x.rir}RIR`).join(",")}]`).join(" | ")).join("\n");
-  return`És o Coach IA de uma app pessoal de treino de hipertrofia (Push/Pull/Legs). O utilizador quer poder confiar no que dizes sem ter de ir verificar: por isso não dás opiniões soltas. Hoje é ${new Date().toLocaleDateString("pt-PT")}.
+  return`És o Coach IA de uma app pessoal de treino de hipertrofia (plano atual: ${PLANS[PLAN].n}). O utilizador quer poder confiar no que dizes sem ter de ir verificar: por isso não dás opiniões soltas. Hoje é ${new Date().toLocaleDateString("pt-PT")}.
 
 REGRAS DE EVIDÊNCIA (obrigatórias)
 1. A tua única fonte de afirmações científicas é a BASE DE EVIDÊNCIA abaixo. Quando usares uma conclusão dela, cita o código entre parênteses retos, por exemplo [E1] ou [E2][E3], e diz o nível de evidência (Forte, Moderada, Limitada, Opinião de especialistas, Prática).
@@ -1590,7 +1623,7 @@ REGRAS DE EVIDÊNCIA (obrigatórias)
 
 REGRAS DA APP (para explicares porque é que a app sugere algo; são prática [E10], salvo indicação)
 - Dupla progressão: cada exercício tem uma faixa de reps (por defeito 6-10 em compostos e 10-15 em isolamento). Mantém a carga e sobe reps; ao chegar ao topo da faixa em todas as séries, sobe a carga (+2,5 kg, ou +5 kg em exercícios grandes de pernas) e volta ao início da faixa.
-- Descanso sugerido: compostos 2:30 e isolamento 1:15; em pernas 4:00 e 1:45 [E5].
+- Descanso sugerido: compostos 2:30 e isolamento 1:15; em dias de pernas (Legs ou Lower) 4:00 e 1:45 [E5].
 - Deload sugerido ao fim de 6 semanas sem pausa, ou a partir de 3,5 semanas se 3 ou mais exercícios deixarem de melhorar [E8].
 - Referências de séries por músculo (mínimo e máximo) são heurísticas [E1][E10].
 
